@@ -43,12 +43,13 @@ Choose the two distinct MIDI channels in [config.json](./config.json), for examp
 
 ## Musical behavior
 
-- Temperature biases the pitch selection up or down around the configured center; each voice chooses from the configured scale, favoring nearby notes. Voice 2 is centered one octave below voice 1.
+- Temperature biases the pitch selection up or down around the configured center; each voice chooses from the configured scale, favoring nearby notes. Voice 2 is centered one octave below voice 1. Each voice can use notes from two octaves below to one octave above its center, bounded by the MIDI note range and the shared `maxNote` ceiling.
 - Each voice avoids its previous three MIDI notes. Choices are weighted and random, so the same weather can still produce movement.
+- The app chooses an initial scale at random and, after each successful weather poll, chooses another configured scale at random without repeating the current one when possible. Both voices use the same scale for their next notes. A failed poll keeps the current scale.
 - Wind controls time between note starts: 18 seconds when calm down to 7.2 seconds at 60 km/h or higher. Humidity controls note duration from 1.2 to 4 seconds.
 - Changes in weather update these biases, rather than producing a new note only when an observation changes. Pitch CV can influence both pitch and filter tone if patched accordingly.
 
-Edit [config.json](./config.json) before starting: `centerNote` (for example `C5`), Tonal scale name (for example `major pentatonic` or `minor pentatonic`), distinct MIDI `channels` (1–16), `station`, and `pollMinutes` (5–1440). C4 is MIDI note 60. `userAgent` identifies the app to NWS; consider adding a contact URL or email in that string as recommended by [NWS](https://www.weather.gov/documentation/services-web-api).
+Edit [config.json](./config.json) before starting: `centerNote` (default `C3`), `maxNote` (default `C4`), a non-empty `scale` array of Tonal scale names (for example `["major pentatonic", "dorian", "minor pentatonic"]`), distinct MIDI `channels` (1–16), `station`, and `pollMinutes` (5–1440). A single scale keeps the same scale throughout; existing configurations with a single scale string are also supported. C4 is MIDI note 60. `maxNote` must leave at least four notes of each scale available to each voice so the app can avoid its recent notes. Lower notes may sound different or fall outside the useful range of your synth; start with low volume. `userAgent` identifies the app to NWS; consider adding a contact URL or email in that string as recommended by [NWS](https://www.weather.gov/documentation/services-web-api).
 
 The app requires temperature, wind speed and humidity in the expected NWS units. An unavailable or incomplete initial observation stops startup with an error. If a later refresh fails, playback continues using the last reading and logs a warning; readings over three hours old are flagged. Weather is not medical or safety advice.
 

@@ -20,3 +20,36 @@ test('clock beat count defaults for existing configs and rejects invalid values'
   await writeFile(path, JSON.stringify({ ...config, clockBeatsPerNote: 8 }));
   assert.equal((await loadConfig(path)).clockBeatsPerNote, 8);
 });
+
+test('maximum note defaults safely and must leave enough notes for both voices', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  delete config.maxNote;
+  await writeFile(path, JSON.stringify(config));
+  assert.equal((await loadConfig(path)).maxNote, 'C4');
+  for (const value of ['not a note', 'C10', null, 'C1']) {
+    await writeFile(path, JSON.stringify({ ...config, maxNote: value }));
+    await assert.rejects(loadConfig(path), /maxNote/);
+  }
+  await writeFile(path, JSON.stringify({ ...config, maxNote: 'G2' }));
+  assert.equal((await loadConfig(path)).maxNote, 'G2');
+});
+
+test('validates every configured scale and supports legacy single-scale configs', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  for (const scale of [[], ['major pentatonic', 'not a scale'], [null], null]) {
+    await writeFile(path, JSON.stringify({ ...config, scale }));
+    await assert.rejects(loadConfig(path), /scale/i);
+  }
+  await writeFile(path, JSON.stringify({ ...config, maxNote: 'F1', scale: ['major', 'major pentatonic'] }));
+  await assert.rejects(loadConfig(path), /major pentatonic/);
+  await writeFile(path, JSON.stringify({ ...config, scale: 'dorian' }));
+  assert.deepEqual((await loadConfig(path)).scale, ['dorian']);
+  await writeFile(path, JSON.stringify({ ...config, scale: ['major pentatonic', 'dorian'] }));
+  assert.deepEqual((await loadConfig(path)).scale, ['major pentatonic', 'dorian']);
+});

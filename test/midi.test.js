@@ -79,22 +79,32 @@ test('routes identical notes and a paced clock to every selected output', { time
   }
 });
 
-test('reports weather-driven clock tempo and stops the clock on exit', () => {
+test('switches scale on successful polls, keeps it on failure, and stops the clock', () => {
   const preload = `
     import timers from 'node:timers/promises';
+    import fs from 'node:fs/promises';
     import { syncBuiltinESMExports } from 'node:module';
     const sleep = timers.setTimeout;
     timers.setTimeout = (delay, value, options) => sleep(delay >= 300000 ? 20 : delay, value, options);
+    const readFile = fs.readFile;
+    fs.readFile = async (path, ...args) => {
+      const contents = await readFile(path, ...args);
+      if (path !== 'config.json') return contents;
+      const config = JSON.parse(contents);
+      config.scale = ['major pentatonic', 'dorian'];
+      return JSON.stringify(config);
+    };
+    Math.random = () => 0;
     syncBuiltinESMExports();
     let requests = 0;
     globalThis.fetch = async () => {
       requests++;
-      if (requests === 3) {
+      if (requests === 4) {
         setTimeout(() => process.kill(process.pid, 'SIGINT'), 5);
         return { ok: false, status: 500 };
       }
       return { ok: true, json: async () => ({ properties: {
-        timestamp: new Date().toISOString(), textDescription: 'Cloudy',
+        timestamp: new Date(requests === 3 ? 0 : Date.now()).toISOString(), textDescription: 'Cloudy',
         temperature: { unitCode: 'wmoUnit:degC', value: 10 },
         windSpeed: { unitCode: 'wmoUnit:km_h-1', value: requests === 1 ? 0 : 60 },
         relativeHumidity: { unitCode: 'wmoUnit:percent', value: 80 }
@@ -104,9 +114,12 @@ test('reports weather-driven clock tempo and stops the clock on exit', () => {
   const result = execFileSync(process.execPath, [
     '--import', `data:text/javascript,${encodeURIComponent(preload)}`, 'src/index.js'
   ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
-  assert.equal((result.match(/KPDX .*Cloudy/g) || []).length, 3);
+  assert.equal((result.match(/KPDX .*Cloudy/g) || []).length, 4);
   assert.deepEqual(result.match(/MIDI clock: [\d.]+ BPM/g), [
-    'MIDI clock: 53.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM'
+    'MIDI clock: 53.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM'
+  ]);
+  assert.deepEqual(result.match(/Scale: [^\n]+/g), [
+    'Scale: major pentatonic', 'Scale: dorian', 'Scale: major pentatonic', 'Scale: major pentatonic'
   ]);
   assert.equal((result.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
   assert.equal((result.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);

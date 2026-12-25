@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadConfig } from './config.js';
 import { fetchObservation } from './weather.js';
-import { clockBpm, createVoice } from './music.js';
+import { chooseScale, clockBpm, createVoice } from './music.js';
 import { listPorts, openOutput } from './midi.js';
 import { playClock } from './clock.js';
 
@@ -29,19 +29,20 @@ function argumentsFrom(argv) {
   return options;
 }
 
-function logObservation(weather, station, beatsPerNote) {
+function logObservation(weather, station, beatsPerNote, scale) {
   console.log(`${station} ${new Date(weather.timestamp).toISOString()}: ${weather.description}; ` +
     `${weather.temperature} C, wind ${weather.windSpeed} km/h, humidity ${weather.relativeHumidity.toFixed(1)}%`);
   console.log(`MIDI clock: ${clockBpm(weather.windSpeed, beatsPerNote).toFixed(1)} BPM`);
+  console.log(`Scale: ${scale}`);
   if (Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
     console.warn('Warning: observation is more than three hours old.');
   }
 }
 
-async function playVoice(output, channel, nextNote, getWeather, signal, once, offset) {
+async function playVoice(output, channel, nextNote, getWeather, getScale, signal, once, offset) {
   if (!once && offset) await sleep(offset, undefined, { signal });
   do {
-    const event = nextNote(getWeather());
+    const event = nextNote(getWeather(), getScale());
     console.log(`Channel ${channel}: note ${event.note}, duration ${event.durationMs} ms`);
     output.noteOn(channel, event.note, event.velocity);
     try {
@@ -72,8 +73,9 @@ async function main() {
   let clockFailure;
   try {
     let weather = await fetchObservation(config, controller.signal);
+    let scale = chooseScale(config.scale);
     output = await openOutput(options.port);
-    logObservation(weather, config.station, config.clockBeatsPerNote);
+    logObservation(weather, config.station, config.clockBeatsPerNote, scale);
     clockTask = playClock(output, () => weather, config.clockBeatsPerNote, controller.signal).catch((error) => {
       if (controller.signal.aborted && error.name === 'AbortError') return;
       clockFailure = error;
@@ -87,11 +89,12 @@ async function main() {
             const latest = await fetchObservation(config, controller.signal);
             if (latest.timestamp >= weather.timestamp) weather = latest;
             else console.warn('NWS returned an older observation; keeping the previous reading.');
+            scale = chooseScale(config.scale, scale);
           } catch (error) {
             if (controller.signal.aborted) throw error;
             console.error(`Weather refresh failed; continuing with last observation: ${error.message}`);
           }
-          logObservation(weather, config.station, config.clockBeatsPerNote);
+          logObservation(weather, config.station, config.clockBeatsPerNote, scale);
         }
       })().catch((error) => {
         if (controller.signal.aborted && error.name === 'AbortError') return;
@@ -100,7 +103,7 @@ async function main() {
       });
     }
     const voices = config.channels.map((channel, i) =>
-      playVoice(output, channel, createVoice(config, i), () => weather, controller.signal, options.once, i * 4000)
+      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, controller.signal, options.once, i * 4000)
         .catch((error) => {
           controller.abort();
           throw error;
