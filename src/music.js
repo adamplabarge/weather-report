@@ -2,6 +2,14 @@ import { Note, Scale } from '@tonaljs/tonal';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+export function noteIntervalMs(windSpeed) {
+  return Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
+}
+
+export function clockBpm(windSpeed, beatsPerNote) {
+  return 60000 * beatsPerNote / noteIntervalMs(windSpeed);
+}
+
 export function createVoice(config, voiceIndex, random = Math.random) {
   const center = Note.get(config.centerNote).midi - voiceIndex * 12;
   const pitchClasses = new Set(Scale.get(`${Note.get(config.centerNote).pc} ${config.scale}`).notes
@@ -32,7 +40,7 @@ export function createVoice(config, voiceIndex, random = Math.random) {
       note: chosen,
       velocity: 72,
       durationMs: Math.round(1200 + clamp(weather.relativeHumidity, 0, 100) * 28),
-      intervalMs: Math.round(18000 - clamp(weather.windSpeed, 0, 60) * 180)
+      intervalMs: noteIntervalMs(weather.windSpeed)
     };
   };
 }

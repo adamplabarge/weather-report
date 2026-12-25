@@ -4,5 +4,6 @@
   "centerNote": "C5",
   "scale": "major pentatonic",
   "channels": [1, 2],
-  "pollMinutes": 10
+  "pollMinutes": 10,
+  "clockBeatsPerNote": 16
 }

@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadConfig } from './config.js';
 import { fetchObservation } from './weather.js';
-import { createVoice } from './music.js';
+import { clockBpm, createVoice } from './music.js';
 import { listPorts, openOutput } from './midi.js';
+import { playClock } from './clock.js';
 
 function argumentsFrom(argv) {
   const options = { once: false, port: null, list: false };
@@ -28,10 +29,10 @@ function argumentsFrom(argv) {
   return options;
 }
 
-function logObservation(weather, station, output) {
+function logObservation(weather, station, beatsPerNote) {
   console.log(`${station} ${new Date(weather.timestamp).toISOString()}: ${weather.description}; ` +
     `${weather.temperature} C, wind ${weather.windSpeed} km/h, humidity ${weather.relativeHumidity.toFixed(1)}%`);
-  output.clockPulse();
+  console.log(`MIDI clock: ${clockBpm(weather.windSpeed, beatsPerNote).toFixed(1)} BPM`);
   if (Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
     console.warn('Warning: observation is more than three hours old.');
   }
@@ -67,10 +68,17 @@ async function main() {
   let output;
   let refreshTask;
   let refreshFailure;
+  let clockTask;
+  let clockFailure;
   try {
     let weather = await fetchObservation(config, controller.signal);
     output = await openOutput(options.port);
-    logObservation(weather, config.station, output);
+    logObservation(weather, config.station, config.clockBeatsPerNote);
+    clockTask = playClock(output, () => weather, config.clockBeatsPerNote, controller.signal).catch((error) => {
+      if (controller.signal.aborted && error.name === 'AbortError') return;
+      clockFailure = error;
+      controller.abort();
+    });
     if (!options.once) {
       refreshTask = (async () => {
         while (!controller.signal.aborted) {
@@ -83,7 +91,7 @@ async function main() {
             if (controller.signal.aborted) throw error;
             console.error(`Weather refresh failed; continuing with last observation: ${error.message}`);
           }
-          logObservation(weather, config.station, output);
+          logObservation(weather, config.station, config.clockBeatsPerNote);
         }
       })().catch((error) => {
         if (controller.signal.aborted && error.name === 'AbortError') return;
@@ -98,12 +106,16 @@ async function main() {
           throw error;
         }));
     const results = await Promise.allSettled(voices);
+    controller.abort();
+    await clockTask;
     const failure = results.find((result) => result.status === 'rejected' && result.reason.name !== 'AbortError');
     if (failure) throw failure.reason;
     if (refreshFailure) throw refreshFailure;
+    if (clockFailure) throw clockFailure;
   } finally {
     controller.abort();
     if (refreshTask) await refreshTask;
+    if (clockTask) await clockTask;
     if (output) await output.close();
     process.removeListener('SIGINT', stop);
     process.removeListener('SIGTERM', stop);

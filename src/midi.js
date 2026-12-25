@@ -59,9 +59,9 @@ export async function openOutput(selection) {
       noteOff(channel, note) {
         console.log(`[simulated] channel ${channel} note off ${note}`);
       },
-      clockPulse() {
-        console.log('[simulated] MIDI clock: 6 ticks');
-      },
+      clockStart() { console.log('[simulated] MIDI clock start'); },
+      clockTick() {},
+      clockStop() { console.log('[simulated] MIDI clock stop'); },
       async close() {}
     };
   }
@@ -81,11 +81,9 @@ export async function openOutput(selection) {
       noteOff(channel, note) {
         for (const port of ports) port.noteOff(channel - 1, note);
       },
-      clockPulse() {
-        for (const port of ports) {
-          for (let i = 0; i < 6; i++) port.send([0xf8]);
-        }
-      },
+      clockStart() { for (const port of ports) port.send([0xfa]); },
+      clockTick() { for (const port of ports) port.send([0xf8]); },
+      clockStop() { for (const port of ports) port.send([0xfc]); },
       async close() {
         await closeOutputs(ports, engine);
       }

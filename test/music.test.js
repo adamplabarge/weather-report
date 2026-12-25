@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Note, Scale } from '@tonaljs/tonal';
-import { createVoice } from '../src/music.js';
+import { clockBpm, createVoice } from '../src/music.js';
 
 const config = { centerNote: 'C5', scale: 'major pentatonic' };
 const weather = { temperature: 12, windSpeed: 10, relativeHumidity: 50 };
@@ -38,6 +38,16 @@ test('wind controls spacing and humidity controls duration within safe bounds', 
   assert.equal(windy.intervalMs, 7200);
   assert.equal(windy.durationMs, 4000);
   assert.ok(windy.durationMs < windy.intervalMs);
+});
+
+test('clock tempo follows the wind-based note interval and configured beat count', () => {
+  assert.ok(Math.abs(clockBpm(0, 16) - 53.333333) < 0.001);
+  assert.ok(Math.abs(clockBpm(60, 16) - 133.333333) < 0.001);
+  assert.equal(clockBpm(-10, 16), clockBpm(0, 16));
+  assert.equal(clockBpm(100, 16), clockBpm(60, 16));
+  assert.equal(clockBpm(30, 8), clockBpm(30, 16) / 2);
+  const interval = createVoice(config, 0)({ ...weather, windSpeed: 30 }).intervalMs;
+  assert.ok(Math.abs(clockBpm(30, 16) * interval / 60000 - 16) < 1e-10);
 });
 
 test('temperature shifts the weighted choice towards higher notes', () => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import JZZ from 'jzz';
 import { openOutput, resolvePort, resolvePorts } from '../src/midi.js';
+import { playClock } from '../src/clock.js';
 
 test('resolves an output by its listed number or exact name', () => {
   const ports = ['Interface port 4', 'Interface port 1'];
@@ -39,7 +40,7 @@ test('routes both MIDI channels to the selected virtual output', async () => {
   ]);
 });
 
-test('routes identical notes to every selected output', async () => {
+test('routes identical notes and a paced clock to every selected output', { timeout: 5000 }, async () => {
   const received = [];
   JZZ.addMidiOut('Weather multi first', JZZ.Widget({
     _receive: (message) => received.push(['first', ...message])
@@ -52,7 +53,18 @@ test('routes identical notes to every selected output', async () => {
   output.noteOn(2, 64, 80);
   output.noteOff(1, 60);
   output.noteOff(2, 64);
-  output.clockPulse();
+  const controller = new AbortController();
+  let ticks = 0;
+  const start = performance.now();
+  await playClock({
+    clockStart: () => output.clockStart(),
+    clockTick() {
+      output.clockTick();
+      if (++ticks === 8) controller.abort();
+    },
+    clockStop: () => output.clockStop()
+  }, () => ({ windSpeed: 60 }), 16, controller.signal);
+  assert.ok(performance.now() - start >= 90);
   await output.close();
   for (const name of ['first', 'second']) {
     assert.deepEqual(received.filter((message) => message[0] === name), [
@@ -60,12 +72,14 @@ test('routes identical notes to every selected output', async () => {
       [name, 0x91, 64, 80],
       [name, 0x80, 60, 64],
       [name, 0x81, 64, 64],
-      ...Array.from({ length: 6 }, () => [name, 0xf8])
+      [name, 0xfa],
+      ...Array.from({ length: 8 }, () => [name, 0xf8]),
+      [name, 0xfc]
     ]);
   }
 });
 
-test('logs a clock burst with each observation, including a failed refresh', () => {
+test('reports weather-driven clock tempo and stops the clock on exit', () => {
   const preload = `
     import timers from 'node:timers/promises';
     import { syncBuiltinESMExports } from 'node:module';
@@ -82,7 +96,7 @@ test('logs a clock burst with each observation, including a failed refresh', () 
       return { ok: true, json: async () => ({ properties: {
         timestamp: new Date().toISOString(), textDescription: 'Cloudy',
         temperature: { unitCode: 'wmoUnit:degC', value: 10 },
-        windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 0 },
+        windSpeed: { unitCode: 'wmoUnit:km_h-1', value: requests === 1 ? 0 : 60 },
         relativeHumidity: { unitCode: 'wmoUnit:percent', value: 80 }
       } }) };
     };
@@ -91,7 +105,11 @@ test('logs a clock burst with each observation, including a failed refresh', () 
     '--import', `data:text/javascript,${encodeURIComponent(preload)}`, 'src/index.js'
   ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
   assert.equal((result.match(/KPDX .*Cloudy/g) || []).length, 3);
-  assert.equal((result.match(/\[simulated\] MIDI clock: 6 ticks/g) || []).length, 3);
+  assert.deepEqual(result.match(/MIDI clock: [\d.]+ BPM/g), [
+    'MIDI clock: 53.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM'
+  ]);
+  assert.equal((result.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
+  assert.equal((result.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);
 
   const oncePreload = `${preload}
     timers.setTimeout = (delay, value, options) => sleep(1, value, options);
@@ -100,7 +118,8 @@ test('logs a clock burst with each observation, including a failed refresh', () 
   const once = execFileSync(process.execPath, [
     '--import', `data:text/javascript,${encodeURIComponent(oncePreload)}`, 'src/index.js', '--once'
   ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
-  assert.equal((once.match(/\[simulated\] MIDI clock: 6 ticks/g) || []).length, 1);
+  assert.equal((once.match(/\[simulated\] MIDI clock start/g) || []).length, 1);
+  assert.equal((once.match(/\[simulated\] MIDI clock stop/g) || []).length, 1);
 });
 
 test('validates all selected outputs and preserves exact names containing commas', async () => {

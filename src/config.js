@@ -24,5 +24,9 @@ export async function loadConfig(path = 'config.json') {
   if (!Number.isFinite(config.pollMinutes) || config.pollMinutes < 5 || config.pollMinutes > 1440) {
     throw new Error('pollMinutes must be between 5 and 1440');
   }
+  if (config.clockBeatsPerNote === undefined) config.clockBeatsPerNote = 16;
+  if (!Number.isInteger(config.clockBeatsPerNote) || config.clockBeatsPerNote < 1 || config.clockBeatsPerNote > 32) {
+    throw new Error('clockBeatsPerNote must be a whole number between 1 and 32');
+  }
   return config;
 }
