@@ -25,6 +25,31 @@ export function resolvePort(names, selection) {
   return name;
 }
 
+export function resolvePorts(names, selection) {
+  const selections = typeof selection === 'string' && !names.includes(selection)
+    ? selection.split(',').map((name) => name.trim())
+    : [selection];
+  if (selections.some((name) => name === '')) {
+    throw new Error('MIDI output names must not be empty.');
+  }
+  const selectedNames = selections.map((name) => resolvePort(names, name));
+  if (new Set(selectedNames).size !== selectedNames.length) {
+    throw new Error('MIDI output names must not be repeated.');
+  }
+  return selectedNames;
+}
+
+async function closeOutputs(ports, engine) {
+  const results = await Promise.allSettled(ports.map(async (port) => port.close()));
+  try {
+    await engine.close();
+  } catch (error) {
+    results.push({ status: 'rejected', reason: error });
+  }
+  const errors = results.filter((result) => result.status === 'rejected').map((result) => result.reason);
+  if (errors.length) throw new AggregateError(errors, `Failed to close MIDI output: ${errors.map((error) => error.message).join('; ')}`);
+}
+
 export async function openOutput(selection) {
   if (selection === null) {
     return {
@@ -34,28 +59,43 @@ export async function openOutput(selection) {
       noteOff(channel, note) {
         console.log(`[simulated] channel ${channel} note off ${note}`);
       },
+      clockPulse() {
+        console.log('[simulated] MIDI clock: 6 ticks');
+      },
       async close() {}
     };
   }
   const engine = await JZZ();
+  const ports = [];
   try {
     const names = engine.info().outputs.map((port) => port.name);
-    const name = resolvePort(names, selection);
-    const port = await engine.openMidiOut({ name });
-    console.log(`MIDI output: ${name}`);
+    const selectedNames = resolvePorts(names, selection);
+    for (const name of selectedNames) {
+      ports.push(await engine.openMidiOut({ name }));
+      console.log(`MIDI output: ${name}`);
+    }
     return {
-      noteOn(channel, note, velocity) { port.noteOn(channel - 1, note, velocity); },
-      noteOff(channel, note) { port.noteOff(channel - 1, note); },
-      async close() {
-        try {
-          await port.close();
-        } finally {
-          await engine.close();
+      noteOn(channel, note, velocity) {
+        for (const port of ports) port.noteOn(channel - 1, note, velocity);
+      },
+      noteOff(channel, note) {
+        for (const port of ports) port.noteOff(channel - 1, note);
+      },
+      clockPulse() {
+        for (const port of ports) {
+          for (let i = 0; i < 6; i++) port.send([0xf8]);
         }
+      },
+      async close() {
+        await closeOutputs(ports, engine);
       }
     };
   } catch (error) {
-    await engine.close();
+    try {
+      await closeOutputs(ports, engine);
+    } catch (closeError) {
+      throw new AggregateError([error, closeError], `${error.message}; ${closeError.message}`);
+    }
     throw error;
   }
 }

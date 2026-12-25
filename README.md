@@ -28,9 +28,12 @@ Choose the entry corresponding to the connected M4U eX jack, either by its **lis
 ```sh
 npm start -- --port-index 2
 npm start -- --port "Exact MIDI output name"
+npm start -- --port "First MIDI output,Second MIDI output,Third MIDI output"
 ```
 
-These are alternatives, not commands to run together. Add `--once` to send just one note on each channel. Both voices go to the same selected output, on their respective channels. List numbers are assigned by the app and can change when devices are connected or disconnected; they are **not necessarily the jack numbers printed on the M4U eX**. Check the operating system's port names and the interface's documentation to identify the right jack. The app displays the selected output name when it opens it, and refuses ambiguous duplicate names.
+These are alternatives, not commands to run together. Separate multiple output names with commas; both voices send the same notes to every selected output on their respective channels. A complete exact name takes precedence over splitting on commas. Names containing commas cannot be included in a multi-output selection; select them individually by exact name or `--port-index`. Add `--once` to send just one note on each channel. List numbers are assigned by the app and can change when devices are connected or disconnected; they are **not necessarily the jack numbers printed on the M4U eX**. Check the operating system's port names and the interface's documentation to identify the right jack. The app displays each selected output name when it opens it, and refuses ambiguous duplicate names.
+
+Each observation log also sends a burst of six MIDI timing clock messages (`0xF8`) to every selected output, including when a failed refresh logs the previous reading. The initial observation sends a burst too, including in `--once` mode. The MIDI-CV V2 manual specifies a 4-pulses-per-quarter-note CLK output, so six MIDI clock ticks are intended to produce one CLK pulse. This burst is experimental and has not been tested with the hardware: the module may not accept it as a steady clock or produce a pulse. It is not a continuous MIDI clock and does not send start or stop messages. Simulation logs the burst instead.
 
 Real MIDI output has not been tested with the M4U eX or the physical module. JZZ's native MIDI backend must be supported by your Node.js installation and system; Raspberry Pi OS needs an available ALSA sequencer. An interface must be visible to the operating system before it can be listed.
 

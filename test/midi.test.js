@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import JZZ from 'jzz';
-import { openOutput, resolvePort } from '../src/midi.js';
+import { openOutput, resolvePort, resolvePorts } from '../src/midi.js';
 
 test('resolves an output by its listed number or exact name', () => {
   const ports = ['Interface port 4', 'Interface port 1'];
@@ -37,6 +37,87 @@ test('routes both MIDI channels to the selected virtual output', async () => {
     ['second', 0x80, 60, 64],
     ['second', 0x81, 64, 64]
   ]);
+});
+
+test('routes identical notes to every selected output', async () => {
+  const received = [];
+  JZZ.addMidiOut('Weather multi first', JZZ.Widget({
+    _receive: (message) => received.push(['first', ...message])
+  }));
+  JZZ.addMidiOut('Weather multi second', JZZ.Widget({
+    _receive: (message) => received.push(['second', ...message])
+  }));
+  const output = await openOutput('Weather multi first, Weather multi second');
+  output.noteOn(1, 60, 72);
+  output.noteOn(2, 64, 80);
+  output.noteOff(1, 60);
+  output.noteOff(2, 64);
+  output.clockPulse();
+  await output.close();
+  for (const name of ['first', 'second']) {
+    assert.deepEqual(received.filter((message) => message[0] === name), [
+      [name, 0x90, 60, 72],
+      [name, 0x91, 64, 80],
+      [name, 0x80, 60, 64],
+      [name, 0x81, 64, 64],
+      ...Array.from({ length: 6 }, () => [name, 0xf8])
+    ]);
+  }
+});
+
+test('logs a clock burst with each observation, including a failed refresh', () => {
+  const preload = `
+    import timers from 'node:timers/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const sleep = timers.setTimeout;
+    timers.setTimeout = (delay, value, options) => sleep(delay >= 300000 ? 20 : delay, value, options);
+    syncBuiltinESMExports();
+    let requests = 0;
+    globalThis.fetch = async () => {
+      requests++;
+      if (requests === 3) {
+        setTimeout(() => process.kill(process.pid, 'SIGINT'), 5);
+        return { ok: false, status: 500 };
+      }
+      return { ok: true, json: async () => ({ properties: {
+        timestamp: new Date().toISOString(), textDescription: 'Cloudy',
+        temperature: { unitCode: 'wmoUnit:degC', value: 10 },
+        windSpeed: { unitCode: 'wmoUnit:km_h-1', value: 0 },
+        relativeHumidity: { unitCode: 'wmoUnit:percent', value: 80 }
+      } }) };
+    };
+  `;
+  const result = execFileSync(process.execPath, [
+    '--import', `data:text/javascript,${encodeURIComponent(preload)}`, 'src/index.js'
+  ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
+  assert.equal((result.match(/KPDX .*Cloudy/g) || []).length, 3);
+  assert.equal((result.match(/\[simulated\] MIDI clock: 6 ticks/g) || []).length, 3);
+
+  const oncePreload = `${preload}
+    timers.setTimeout = (delay, value, options) => sleep(1, value, options);
+    syncBuiltinESMExports();
+  `;
+  const once = execFileSync(process.execPath, [
+    '--import', `data:text/javascript,${encodeURIComponent(oncePreload)}`, 'src/index.js', '--once'
+  ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
+  assert.equal((once.match(/\[simulated\] MIDI clock: 6 ticks/g) || []).length, 1);
+});
+
+test('validates all selected outputs and preserves exact names containing commas', async () => {
+  const received = [];
+  JZZ.addMidiOut('Weather exact, output', JZZ.Widget({
+    _receive: (message) => received.push([...message])
+  }));
+  const output = await openOutput('Weather exact, output');
+  output.noteOn(1, 60, 72);
+  await output.close();
+  assert.deepEqual(received, [[0x90, 60, 72]]);
+  const names = ['Weather exact, output', 'Weather multi first'];
+  assert.deepEqual(resolvePorts(names, 'Weather exact, output'), ['Weather exact, output']);
+  assert.throws(() => resolvePorts(names, 'Weather multi first,missing'), /not found/);
+  assert.throws(() => resolvePorts(names, 'Weather multi first, '), /must not be empty/);
+  assert.throws(() => resolvePorts(names, 'Weather multi first,Weather multi first'), /must not be repeated/);
+  assert.throws(() => resolvePorts(['first', 'same', 'same'], 'first,same'), /ambiguous/);
 });
 
 test('rejects invalid and conflicting port arguments before fetching weather', () => {

@@ -28,9 +28,10 @@ function argumentsFrom(argv) {
   return options;
 }
 
-function logObservation(weather, station) {
+function logObservation(weather, station, output) {
   console.log(`${station} ${new Date(weather.timestamp).toISOString()}: ${weather.description}; ` +
     `${weather.temperature} C, wind ${weather.windSpeed} km/h, humidity ${weather.relativeHumidity.toFixed(1)}%`);
+  output.clockPulse();
   if (Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
     console.warn('Warning: observation is more than three hours old.');
   }
@@ -68,8 +69,8 @@ async function main() {
   let refreshFailure;
   try {
     let weather = await fetchObservation(config, controller.signal);
-    logObservation(weather, config.station);
     output = await openOutput(options.port);
+    logObservation(weather, config.station, output);
     if (!options.once) {
       refreshTask = (async () => {
         while (!controller.signal.aborted) {
@@ -78,12 +79,11 @@ async function main() {
             const latest = await fetchObservation(config, controller.signal);
             if (latest.timestamp >= weather.timestamp) weather = latest;
             else console.warn('NWS returned an older observation; keeping the previous reading.');
-            logObservation(weather, config.station);
           } catch (error) {
             if (controller.signal.aborted) throw error;
             console.error(`Weather refresh failed; continuing with last observation: ${error.message}`);
-            logObservation(weather, config.station);
           }
+          logObservation(weather, config.station, output);
         }
       })().catch((error) => {
         if (controller.signal.aborted && error.name === 'AbortError') return;
