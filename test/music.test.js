@@ -80,21 +80,37 @@ test('wind controls spacing and humidity controls duration within safe bounds', 
   const next = createVoice(config, 0, () => 0.5);
   const calm = next({ ...weather, windSpeed: 0, relativeHumidity: 0 });
   const windy = next({ ...weather, windSpeed: 100, relativeHumidity: 200 });
-  assert.equal(calm.intervalMs, 18000);
-  assert.equal(calm.durationMs, 1200);
-  assert.equal(windy.intervalMs, 7200);
-  assert.equal(windy.durationMs, 4000);
+  assert.equal(calm.intervalMs, 52500);
+  assert.equal(calm.durationMs, 6000);
+  assert.equal(windy.intervalMs, 37500);
+  assert.equal(windy.durationMs, 15000);
   assert.ok(windy.durationMs < windy.intervalMs);
+  assert.equal(next({ ...weather, relativeHumidity: 50 }).durationMs, 10500);
 });
 
-test('clock tempo follows the wind-based note interval and configured beat count', () => {
+test('note timing varies between voices and successive notes within wind-dependent bounds', () => {
+  const calm = { ...weather, windSpeed: -10 };
+  const windy = { ...weather, windSpeed: 100 };
+  const lower = createVoice(config, 0, () => 0);
+  const upper = createVoice(config, 1, () => 1 - Number.EPSILON);
+  assert.equal(lower(calm).intervalMs, 45000);
+  assert.equal(upper(calm).intervalMs, 60000);
+  assert.equal(lower(windy).intervalMs, 30000);
+  assert.equal(upper(windy).intervalMs, 45000);
+
+  const draws = [0.5, 0, 0.5, 0.75];
+  const next = createVoice(config, 0, () => draws.shift());
+  assert.equal(next(weather).intervalMs, 42500);
+  assert.equal(next(weather).intervalMs, 53750);
+});
+
+test('clock tempo retains its wind mapping and configured scale factor', () => {
   assert.ok(Math.abs(clockBpm(0, 16) - 53.333333) < 0.001);
   assert.ok(Math.abs(clockBpm(60, 16) - 133.333333) < 0.001);
   assert.equal(clockBpm(-10, 16), clockBpm(0, 16));
   assert.equal(clockBpm(100, 16), clockBpm(60, 16));
   assert.equal(clockBpm(30, 8), clockBpm(30, 16) / 2);
-  const interval = createVoice(config, 0)({ ...weather, windSpeed: 30 }).intervalMs;
-  assert.ok(Math.abs(clockBpm(30, 16) * interval / 60000 - 16) < 1e-10);
+  assert.ok(Math.abs(clockBpm(30, 16) - 960000 / 12600) < 1e-10);
 });
 
 test('temperature shifts the weighted choice towards higher notes', () => {

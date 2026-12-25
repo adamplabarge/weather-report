@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { noteIntervalMs } from './music.js';
+import { clockBpm } from './music.js';
 
 export async function playClock(output, getWeather, beatsPerNote, signal, timing = { now: () => performance.now(), sleep }) {
   output.clockStart();
@@ -12,7 +12,7 @@ export async function playClock(output, getWeather, beatsPerNote, signal, timing
         continue;
       }
       output.clockTick();
-      const interval = noteIntervalMs(getWeather().windSpeed) / (beatsPerNote * 24);
+      const interval = 60000 / (clockBpm(getWeather().windSpeed, beatsPerNote) * 24);
       nextTick += interval;
       if (nextTick <= now) nextTick = now + interval;
     }

@@ -103,7 +103,8 @@ async function main() {
       });
     }
     const voices = config.channels.map((channel, i) =>
-      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, controller.signal, options.once, i * 4000)
+      playVoice(output, channel, createVoice(config, i), () => weather, () => scale, controller.signal, options.once,
+        i === 0 || options.once ? 0 : Math.round(Math.random() * 10000))
         .catch((error) => {
           controller.abort();
           throw error;

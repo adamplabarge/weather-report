@@ -2,12 +2,9 @@ import { Note, Scale } from '@tonaljs/tonal';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export function noteIntervalMs(windSpeed) {
-  return Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
-}
-
 export function clockBpm(windSpeed, beatsPerNote) {
-  return 60000 * beatsPerNote / noteIntervalMs(windSpeed);
+  const referenceInterval = Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
+  return 60000 * beatsPerNote / referenceInterval;
 }
 
 export function chooseScale(scales, currentScale, random = Math.random) {
@@ -59,8 +56,8 @@ export function createVoice(config, voiceIndex, random = Math.random) {
     return {
       note: chosen,
       velocity: 72,
-      durationMs: Math.round(1200 + clamp(weather.relativeHumidity, 0, 100) * 28),
-      intervalMs: noteIntervalMs(weather.windSpeed)
+      durationMs: Math.round(6000 + clamp(weather.relativeHumidity, 0, 100) * 90),
+      intervalMs: Math.round(45000 - clamp(weather.windSpeed, 0, 60) * 250 + random() * 15000)
     };
   };
 }
