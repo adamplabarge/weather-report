@@ -1,0 +1,17 @@
+{
+  "name": "weather-report-midi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@tonaljs/tonal": "^4.10.0",
+    "jzz": "^1.9.6"
+  }
+}

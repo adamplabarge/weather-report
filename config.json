@@ -1,0 +1,8 @@
+{
+  "station": "KPDX",
+  "userAgent": "weather-report-midi/0.1",
+  "centerNote": "C5",
+  "scale": "major pentatonic",
+  "channels": [1, 2],
+  "pollMinutes": 10
+}
