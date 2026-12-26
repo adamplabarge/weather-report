@@ -21,6 +21,24 @@ test('clock beat count defaults for existing configs and rejects invalid values'
   assert.equal((await loadConfig(path)).clockBeatsPerNote, 8);
 });
 
+test('clock divider defaults to two and rejects invalid values', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
+  const path = join(dir, 'config.json');
+  t.after(async () => { await unlink(path); await rmdir(dir); });
+  const config = JSON.parse(await readFile('config.json', 'utf8'));
+  delete config.clockDivider;
+  await writeFile(path, JSON.stringify(config));
+  assert.equal((await loadConfig(path)).clockDivider, 2);
+  for (const value of [0, -1, 1.5, 33, '2', null]) {
+    await writeFile(path, JSON.stringify({ ...config, clockDivider: value }));
+    await assert.rejects(loadConfig(path), /clockDivider/);
+  }
+  for (const value of [1, 4, 32]) {
+    await writeFile(path, JSON.stringify({ ...config, clockDivider: value }));
+    assert.equal((await loadConfig(path)).clockDivider, value);
+  }
+});
+
 test('maximum note defaults safely and must leave enough notes for both voices', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'weather-config-'));
   const path = join(dir, 'config.json');

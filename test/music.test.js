@@ -105,12 +105,14 @@ test('note timing varies between voices and successive notes within wind-depende
 });
 
 test('clock tempo retains its wind mapping and configured scale factor', () => {
-  assert.ok(Math.abs(clockBpm(0, 16) - 53.333333) < 0.001);
-  assert.ok(Math.abs(clockBpm(60, 16) - 133.333333) < 0.001);
-  assert.equal(clockBpm(-10, 16), clockBpm(0, 16));
-  assert.equal(clockBpm(100, 16), clockBpm(60, 16));
-  assert.equal(clockBpm(30, 8), clockBpm(30, 16) / 2);
-  assert.ok(Math.abs(clockBpm(30, 16) - 960000 / 12600) < 1e-10);
+  assert.ok(Math.abs(clockBpm(0, 16, 2) - 26.666667) < 0.001);
+  assert.ok(Math.abs(clockBpm(60, 16, 2) - 66.666667) < 0.001);
+  assert.equal(clockBpm(-10, 16, 2), clockBpm(0, 16, 2));
+  assert.equal(clockBpm(100, 16, 2), clockBpm(60, 16, 2));
+  assert.equal(clockBpm(30, 8, 2), clockBpm(30, 16, 2) / 2);
+  assert.equal(clockBpm(30, 16, 1), clockBpm(30, 16, 2) * 2);
+  assert.equal(clockBpm(30, 16, 4), clockBpm(30, 16, 2) / 2);
+  assert.ok(Math.abs(clockBpm(30, 16, 2) - 480000 / 12600) < 1e-10);
 });
 
 test('temperature shifts the weighted choice towards higher notes', () => {

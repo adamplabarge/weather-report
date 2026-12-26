@@ -2,9 +2,9 @@ import { Note, Scale } from '@tonaljs/tonal';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export function clockBpm(windSpeed, beatsPerNote) {
+export function clockBpm(windSpeed, beatsPerNote, divider) {
   const referenceInterval = Math.round(18000 - clamp(windSpeed, 0, 60) * 180);
-  return 60000 * beatsPerNote / referenceInterval;
+  return 60000 * beatsPerNote / (referenceInterval * divider);
 }
 
 export function chooseScale(scales, currentScale, random = Math.random) {

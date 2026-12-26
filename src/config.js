@@ -38,5 +38,9 @@ export async function loadConfig(path = 'config.json') {
   if (!Number.isInteger(config.clockBeatsPerNote) || config.clockBeatsPerNote < 1 || config.clockBeatsPerNote > 32) {
     throw new Error('clockBeatsPerNote must be a whole number between 1 and 32');
   }
+  if (config.clockDivider === undefined) config.clockDivider = 2;
+  if (!Number.isInteger(config.clockDivider) || config.clockDivider < 1 || config.clockDivider > 32) {
+    throw new Error('clockDivider must be a whole number between 1 and 32');
+  }
   return config;
 }

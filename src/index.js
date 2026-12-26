@@ -29,10 +29,10 @@ function argumentsFrom(argv) {
   return options;
 }
 
-function logObservation(weather, station, beatsPerNote, scale) {
+function logObservation(weather, station, beatsPerNote, divider, scale) {
   console.log(`${station} ${new Date(weather.timestamp).toISOString()}: ${weather.description}; ` +
     `${weather.temperature} C, wind ${weather.windSpeed} km/h, humidity ${weather.relativeHumidity.toFixed(1)}%`);
-  console.log(`MIDI clock: ${clockBpm(weather.windSpeed, beatsPerNote).toFixed(1)} BPM`);
+  console.log(`MIDI clock: ${clockBpm(weather.windSpeed, beatsPerNote, divider).toFixed(1)} BPM`);
   console.log(`Scale: ${scale}`);
   if (Date.now() - weather.timestamp > 3 * 60 * 60 * 1000) {
     console.warn('Warning: observation is more than three hours old.');
@@ -75,8 +75,8 @@ async function main() {
     let weather = await fetchObservation(config, controller.signal);
     let scale = chooseScale(config.scale);
     output = await openOutput(options.port);
-    logObservation(weather, config.station, config.clockBeatsPerNote, scale);
-    clockTask = playClock(output, () => weather, config.clockBeatsPerNote, controller.signal).catch((error) => {
+    logObservation(weather, config.station, config.clockBeatsPerNote, config.clockDivider, scale);
+    clockTask = playClock(output, () => weather, config.clockBeatsPerNote, config.clockDivider, controller.signal).catch((error) => {
       if (controller.signal.aborted && error.name === 'AbortError') return;
       clockFailure = error;
       controller.abort();
@@ -94,7 +94,7 @@ async function main() {
             if (controller.signal.aborted) throw error;
             console.error(`Weather refresh failed; continuing with last observation: ${error.message}`);
           }
-          logObservation(weather, config.station, config.clockBeatsPerNote, scale);
+          logObservation(weather, config.station, config.clockBeatsPerNote, config.clockDivider, scale);
         }
       })().catch((error) => {
         if (controller.signal.aborted && error.name === 'AbortError') return;

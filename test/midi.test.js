@@ -63,7 +63,7 @@ test('routes identical notes and a paced clock to every selected output', { time
       if (++ticks === 8) controller.abort();
     },
     clockStop: () => output.clockStop()
-  }, () => ({ windSpeed: 60 }), 16, controller.signal);
+  }, () => ({ windSpeed: 60 }), 16, 2, controller.signal);
   assert.ok(performance.now() - start >= 90);
   await output.close();
   for (const name of ['first', 'second']) {
@@ -92,6 +92,7 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
       if (path !== 'config.json') return contents;
       const config = JSON.parse(contents);
       config.scale = ['major pentatonic', 'dorian'];
+      config.clockDivider = 4;
       return JSON.stringify(config);
     };
     Math.random = () => 0;
@@ -116,7 +117,7 @@ test('switches scale on successful polls, keeps it on failure, and stops the clo
   ], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
   assert.equal((result.match(/KPDX .*Cloudy/g) || []).length, 4);
   assert.deepEqual(result.match(/MIDI clock: [\d.]+ BPM/g), [
-    'MIDI clock: 53.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM', 'MIDI clock: 133.3 BPM'
+    'MIDI clock: 13.3 BPM', 'MIDI clock: 33.3 BPM', 'MIDI clock: 33.3 BPM', 'MIDI clock: 33.3 BPM'
   ]);
   assert.deepEqual(result.match(/Scale: [^\n]+/g), [
     'Scale: major pentatonic', 'Scale: dorian', 'Scale: major pentatonic', 'Scale: major pentatonic'
